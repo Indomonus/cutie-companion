@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cutie — Little AI Friend</title>
+  <meta name="description" content="A cel-shaded 3D sketchbook interactive AI companion web game." />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/controls/OrbitControls.js": "./vendor/three/OrbitControls.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app-shell">
+    <!-- Left Collapsible Sidebar: Cozy Journal (Activities, Mail, Garden, Chat History) -->
+    <aside id="sidebar-left" class="sidebar sidebar-left collapsed" aria-label="Journal">
+      <div class="sidebar-header">
+        <h2>Journal</h2>
+        <button id="close-left-btn" class="icon-btn" title="Close journal" aria-label="Close journal">✕</button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-label">Activities</div>
+        <div class="action-grid">
+          <button id="btn-reset-board" class="sketch-btn">New Board</button>
+          <button id="btn-shell-game" class="sketch-btn">Shell Game</button>
+          <button id="btn-throw-plane" class="sketch-btn">Paper Plane</button>
+          <button id="btn-reset-camera" class="sketch-btn">Reset View</button>
+        </div>
+      </div>
+
+      <!-- Win-Reward Music Box Card (appears only when she wins or music box is out) -->
+      <div id="reward-card" class="sidebar-section reward-card hidden">
+        <div id="reward-card-title" class="reward-title">She won! Give her a music box?</div>
+        <div id="reward-give-row" class="action-grid">
+          <button id="btn-reward-give" class="sketch-btn primary">Give Music Box</button>
+          <button id="btn-reward-dismiss" class="sketch-btn">Later</button>
+        </div>
+        <button id="btn-reward-take" class="sketch-btn full-width hidden">Take Music Box</button>
+      </div>
+
+      <!-- Mailbox Mini-Card (!mail inspired by dear recipient / yours truly, someone.) -->
+      <div class="sidebar-section compact-card">
+        <div class="section-header-row">
+          <div class="section-label">Mailbox</div>
+          <span id="mail-count" class="count-pill">0 letters</span>
+        </div>
+        <form id="mail-form" class="inline-mini-form">
+          <input id="mail-input" type="text" maxlength="100" placeholder="Leave a letter..." autocomplete="off" />
+          <button type="submit" class="sketch-btn">Send</button>
+        </form>
+      </div>
+
+      <!-- Garden Mini-Card ("planted by ..." inspired by Project Carousel streams) -->
+      <div class="sidebar-section compact-card">
+        <div class="section-header-row">
+          <div class="section-label">Garden</div>
+          <span id="flower-count" class="count-pill">0 flowers</span>
+        </div>
+        <form id="flower-form" class="inline-mini-form">
+          <input id="flower-name-input" type="text" maxlength="16" placeholder="Name (optional)" autocomplete="off" />
+          <button type="submit" class="sketch-btn">Plant</button>
+        </form>
+      </div>
+
+      <div class="sidebar-section chat-history-section">
+        <div class="section-header-row">
+          <div class="section-label">Conversation</div>
+          <button id="btn-clear-chat" class="text-btn">Clear</button>
+        </div>
+        <div id="chat-log" class="chat-log" role="log" aria-live="polite"></div>
+        <form id="sidebar-chat-form" class="sidebar-chat-form">
+          <input id="sidebar-chat-input" type="text" placeholder="Say something..." autocomplete="off" />
+          <button type="submit" class="sketch-btn">Send</button>
+        </form>
+      </div>
+    </aside>
+
+    <!-- Main Center Stage -->
+    <main id="stage-wrapper">
+      <!-- Unobtrusive Corner Toggle Buttons -->
+      <button id="toggle-left-btn" class="corner-toggle corner-left" title="Open Journal">
+        <span class="dot-icon">☰</span>
+        <span class="toggle-label">Journal</span>
+      </button>
+
+      <button id="toggle-right-btn" class="corner-toggle corner-right" title="Open Settings">
+        <span class="toggle-label">Settings</span>
+        <span class="dot-icon">⚙</span>
+      </button>
+
+      <!-- Aspect-Ratio Framed Viewport -->
+      <div id="stage-frame" class="aspect-free">
+        <canvas id="scene-canvas"></canvas>
+
+        <!-- Top User Typing Overlay -->
+        <div id="top-overlay">
+          <div id="user-input-wrap" class="hidden">
+            <input
+              id="user-input-bar"
+              type="text"
+              maxlength="140"
+              placeholder="type something..."
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </div>
+          <div id="user-caption" class="hidden"></div>
+        </div>
+
+        <!-- 3D-Anchored Speech & Thought Bubbles -->
+        <div id="bubble-layer">
+          <div id="thought-bubble" class="thought-bubble hidden">
+            <span class="thought-dots">...</span>
+            <span class="thought-tail-1"></span>
+            <span class="thought-tail-2"></span>
+          </div>
+          <div id="speech-bubble" class="speech-bubble hidden">
+            <span id="speech-text"></span>
+            <span class="speech-tail"></span>
+          </div>
+        </div>
+
+        <!-- Subtle Click-to-Type Pill & First-Time Hint -->
+        <button id="type-trigger-btn" class="type-trigger-btn" title="Click or start typing anywhere to talk">
+          ✎ talk...
+        </button>
+
+        <div id="stage-hint">
+          Type anywhere • Click grid or cups • Rub head • Click ball, blocks, mailbox, mirror &amp; edge
+        </div>
+      </div>
+    </main>
+
+    <!-- Right Collapsible Sidebar: Player-Friendly Settings & Credits -->
+    <aside id="sidebar-right" class="sidebar sidebar-right collapsed" aria-label="Settings">
+      <div class="sidebar-header">
+        <h2>Settings</h2>
+        <button id="close-right-btn" class="icon-btn" title="Close settings" aria-label="Close settings">✕</button>
+      </div>
+
+      <div class="sidebar-scroll">
+        <!-- World Atmosphere (Sketch -> Bloom -> Winter progression) -->
+        <div class="sidebar-section">
+          <div class="section-label">World Atmosphere</div>
+          <div class="segmented-control" id="atmosphere-controls">
+            <button data-atmosphere="sketch" class="seg-btn active">Sketch</button>
+            <button data-atmosphere="bloom" class="seg-btn">Bloom</button>
+            <button data-atmosphere="winter" class="seg-btn">Winter</button>
+          </div>
+          <p class="helper-note">
+            Bloom wakes up butterflies &amp; warm paper tones. Winter brings snow, a lantern &amp; bird, a decorated tree, and her hat.
+          </p>
+        </div>
+
+        <!-- Screen Frame -->
+        <div class="sidebar-section">
+          <div class="section-label">Screen Frame</div>
+          <div class="segmented-control" id="aspect-controls">
+            <button data-aspect="free" class="seg-btn active">Full</button>
+            <button data-aspect="16-9" class="seg-btn">16:9</button>
+            <button data-aspect="9-16" class="seg-btn">9:16</button>
+          </div>
+        </div>
+
+        <!-- Smarter Local AI -->
+        <div class="sidebar-section">
+          <div class="section-header-row">
+            <div class="section-label">Companion Brain</div>
+            <span id="ai-status-badge" class="status-badge status-fallback">Built-in</span>
+          </div>
+
+          <label class="field-label" for="ai-model-select">Brain Size</label>
+          <select id="ai-model-select" class="sketch-select">
+            <option value="Qwen2.5-3B-Instruct-q4f16_1-MLC">Smarter — Qwen2.5 3B (Recommended)</option>
+            <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC">Fast — Qwen2.5 1.5B (~1GB)</option>
+          </select>
+
+          <div class="ai-btn-row">
+            <button id="btn-load-ai" class="sketch-btn primary">Enable Smarter AI</button>
+          </div>
+
+          <div id="ai-progress-wrap" class="progress-wrap hidden">
+            <div class="progress-track">
+              <div id="ai-progress-bar" class="progress-bar"></div>
+            </div>
+            <div id="ai-progress-text" class="progress-text">Waking up...</div>
+          </div>
+
+          <label id="brain-toggle-row" class="checkbox-row hidden">
+            <input id="chk-use-fallback" type="checkbox" checked />
+            <span>Use Built-in Brain</span>
+          </label>
+          <p class="helper-note">
+            Plays right away with her built-in personality. Enable Smarter AI to run a full local brain on your computer for open-ended chats.
+          </p>
+        </div>
+
+        <!-- Sound & Personality -->
+        <div class="sidebar-section">
+          <div class="section-label">Sound &amp; Personality</div>
+
+          <div class="slider-row">
+            <div class="slider-header">
+              <span>Mischief</span>
+              <span id="val-cheat-rate">35%</span>
+            </div>
+            <input id="slider-cheat-rate" type="range" min="0" max="100" value="35" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-header">
+              <span>Volume</span>
+              <span id="val-volume">75%</span>
+            </div>
+            <input id="slider-volume" type="range" min="0" max="100" value="75" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-header">
+              <span>Voice Pitch</span>
+              <span id="val-pitch">1.05x</span>
+            </div>
+            <input id="slider-pitch" type="range" min="70" max="150" value="105" />
+          </div>
+
+          <label class="checkbox-row">
+            <input id="chk-mute" type="checkbox" />
+            <span>Mute Audio</span>
+          </label>
+        </div>
+
+        <!-- Friendly How to Play -->
+        <div class="sidebar-section">
+          <div class="section-label">How to Play</div>
+          <ul class="controls-list">
+            <li><strong>Type anywhere</strong> — Chat with her</li>
+            <li><strong>Click grid</strong> — Play Tic-Tac-Toe</li>
+            <li><strong>Shell Game</strong> — Open in Journal or ask "shell game"</li>
+            <li><strong>Rub her head</strong> — Pat her</li>
+            <li><strong>Click props</strong> — Easel, bench, ball, blocks, mailbox, letters, mirror, flowers, butterflies, music box &amp; outer edge</li>
+            <li><strong>Try asking</strong> — "draw a cat", "i'm thinking of something", "go outside", "winter", "plant a flower", "paper airplane"</li>
+            <li><strong>Camera</strong> — Drag to orbit, Right-drag/Arrows to pan, Scroll to zoom, <strong>Shift+R</strong> to reset</li>
+          </ul>
+        </div>
+
+        <!-- Reset All Progress -->
+        <div class="sidebar-section reset-section">
+          <div class="section-label">Reset</div>
+          <button id="btn-reset-all" class="sketch-btn danger-btn full-width">Reset All From Start</button>
+          <p class="helper-note">
+            Clears flowers, mailbox letters, chat log, easel, mini-games, and resets the world to Sketch mode. (Keeps any cached Smarter AI model.)
+          </p>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
